@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Messenger</title>
+  <style>
+    body { font-family: Arial, sans-serif; background:#111; color:#fff; margin:0; }
+    #login, #chat { padding:15px; }
+    #chat { display:none; }
+    .msg { margin:5px 0; }
+    .admin { color:#ff5555; }
+    input, button, select { padding:8px; margin:5px 0; width:100%; cursor:pointer; touch-action: manipulation; }
+    #messages { max-height:300px; overflow-y:auto; border:1px solid #333; padding:10px; }
+    #banScreen {
+      display: none;
+      position: fixed;
+      top:0; left:0;
+      width:100%; height:100%;
+      background:#800000;
+      z-index:9999;
+      align-items:center;
+      justify-content:center;
+      text-align:center;
+      flex-direction:column;
+      pointer-events: none;
+    }
+    #banScreen.active {
+      display: flex;
+      pointer-events: all;
+    }
+  </style>
+</head>
+<body>
+
+<div id="banScreen">
+  <h1 style="color:#fff;font-size:32px;">ВЫ ЗАБАНЕНЫ</h1>
+  <p id="banText" style="color:#fff;font-size:20px;"></p>
+</div>
+
+<div id="login">
+  <h2>Вход</h2>
+  <input id="name" placeholder="Ник" />
+  <button id="loginBtn">Войти</button>
+</div>
+
+<div id="chat">
+  <h2>Чат</h2>
+  <div id="messages"></div>
+  <input id="text" placeholder="Сообщение" />
+  <button id="sendBtn">Отправить</button>
+
+  <div id="adminPanel" style="display:none;">
+    <hr>
+    <h3>Админ-панель</h3>
+    <input id="target" placeholder="Ник" />
+    <button id="muteBtn">Mute</button>
+    <button id="unmuteBtn">Unmute</button>
+    <button id="warnBtn">Warn</button>
+    <button id="banBtn">Ban</button>
+    <button id="unbanBtn">Unban</button>
+    <hr>
+    <h3>Выдать роль</h3>
+    <select id="newRole">
+      <option value="user">User</option>
+      <option value="admin">Admin</option>
+    </select>
+    <button id="setRoleBtn">Выдать роль</button>
+  </div>
+</div>
+
+<script>
+  let user = { name:'', role:'user', muted:false, banned:false };
+  let users = {};
+
+  function addMsg(from, text, role){
+    const messagesDiv = document.getElementById('messages');
+    const div = document.createElement('div');
+    div.className = 'msg '+(role||'');
+    div.textContent = from+': '+text;
+    messagesDiv.appendChild(div);
+    messagesDiv.scrollTop = messagesDiv.scrollHeight;
+  }
+
+  function doLogin(){
+    const nameInput = document.getElementById('name');
+    user.name = nameInput.value.trim();
+    if(!user.name){ alert('Введите ник!'); return; }
+    if(user.name === 'Amirkhan') user.role = 'admin';
+    else user.role = 'user';
+    users[user.name] = user;
+
+    document.getElementById('login').style.display='none';
+    document.getElementById('chat').style.display='block';
+
+    // Показываем админ-панель только для админа
+    if(user.role === 'admin'){ document.getElementById('adminPanel').style.display='block'; }
+
+    addMsg('Система', user.name+' вошёл ('+user.role+')');
+  }
+
+  function send(){
+    const textInput = document.getElementById('text');
+    if(user.banned){ showBanScreen(user.banBy || 'Администратор'); return; }
+    if(user.muted){ alert('Вы в муте'); return; }
+    if(textInput.value.trim() === '') return;
+    addMsg(user.name, textInput.value, user.role);
+    textInput.value='';
+  }
+
+  function adminOnly(func){
+    return function(){
+      if(user.role !== 'admin') { alert('Только админ может выполнять это действие'); return; }
+      func();
+    }
+  }
+
+  const mute = adminOnly(function(){
+    const target = users[document.getElementById('target').value];
+    if(target){ target.muted = true; addMsg('Система','Пользователь '+target.name+' получил MUTE'); }
+  });
+  const unmute = adminOnly(function(){
+    const target = users[document.getElementById('target').value];
+    if(target){ target.muted = false; addMsg('Система','Пользователь '+target.name+' размучен'); }
+  });
+  const warn = adminOnly(function(){
+    const target = users[document.getElementById('target').value];
+    if(target){ addMsg('Система','Пользователь '+target.name+' получил WARN'); }
+  });
+  const ban = adminOnly(function(){
+    const target = users[document.getElementById('target').value];
+    if(target){ target.banned = true; target.banBy = user.name; addMsg('Система','Пользователь '+target.name+' получил BAN'); if(target === user) showBanScreen(target.banBy); }
+  });
+  const unban = adminOnly(function(){
+    const target = users[document.getElementById('target').value];
+    if(target){ target.banned = false; addMsg('Система','Пользователь '+target.name+' разбанен'); if(target === user) hideBanScreen(); }
+  });
+  const setRole = adminOnly(function(){
+    const target = users[document.getElementById('target').value];
+    const newRole = document.getElementById('newRole').value;
+    if(target){ target.role = newRole; addMsg('Система','Пользователю '+target.name+' выдана роль '+newRole); }
+  });
+
+  function showBanScreen(adminName){
+    const banScreen = document.getElementById('banScreen');
+    document.getElementById('banText').textContent = 'Забанен администратором: '+adminName;
+    banScreen.classList.add('active');
+  }
+
+  function hideBanScreen(){
+    document.getElementById('banScreen').classList.remove('active');
+  }
+
+  document.getElementById('loginBtn').addEventListener('click', doLogin);
+  document.getElementById('sendBtn').addEventListener('click', send);
+  document.getElementById('muteBtn').addEventListener('click', mute);
+  document.getElementById('unmuteBtn').addEventListener('click', unmute);
+  document.getElementById('warnBtn').addEventListener('click', warn);
+  document.getElementById('banBtn').addEventListener('click', ban);
+  document.getElementById('unbanBtn').addEventListener('click', unban);
+  document.getElementById('setRoleBtn').addEventListener('click', setRole);
+</script>
+
+</body>
+</html>
